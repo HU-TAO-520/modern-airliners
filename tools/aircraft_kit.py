@@ -1717,10 +1717,13 @@ def build_tail_fin(
 
     _loft_vertical_airfoil(fin_mesh, fin_secs, atlas, region, u_range=(0.0, rudder_hinge_frac), cap_tip=True)
 
-    # Rudder bone pivoted at mid-height of the rudder hinge line
-    mid_idx = len(sections) // 2
-    ry_piv = sections[mid_idx][0]
-    rz_piv = sections[mid_idx][1] - (sections[mid_idx][1] - sections[mid_idx][2]) * rudder_hinge_frac
+    # Rudder bone pivoted at the exact midpoint of the root-to-tip swept hinge line
+    y_lo, zl_lo, zt_lo, _ = sections[0]
+    y_hi, zl_hi, zt_hi, _ = sections[-1]
+    zh_lo = zl_lo - (zl_lo - zt_lo) * rudder_hinge_frac
+    zh_hi = zl_hi - (zl_hi - zt_hi) * rudder_hinge_frac
+    ry_piv = 0.5 * (y_lo + y_hi)
+    rz_piv = 0.5 * (zh_lo + zh_hi)
     rud_mesh = model.add_bone(rudder_bone, (0.0, ry_piv, rz_piv))
     _loft_vertical_airfoil(rud_mesh, rud_secs, atlas, region, u_range=(rudder_hinge_frac, 1.0), cap_tip=True)
 
@@ -1769,13 +1772,31 @@ def build_hstab(
         stab_mesh, stab_secs, atlas, mirror_x=mirror_x, airfoil_pts=12, top_region=region, bot_region=region, cap_tip=True
     )
 
-    # Elevator bone pivoted at root hinge line
-    ey_piv = sections[0][1]
-    ez_piv = sections[0][2] - (sections[0][2] - sections[0][3]) * elevator_hinge_frac
-    elev_mesh = model.add_bone(elevator_bone, (0.0, ey_piv, ez_piv))
-    loft_airfoil_wing(
-        elev_mesh, elev_secs, atlas, mirror_x=mirror_x, airfoil_pts=10, top_region=region, bot_region=region, cap_tip=True
-    )
+    # Split left (+X) and right (-X) elevators onto separate bones pivoted at each side's swept hinge midpoint
+    s0, s1 = sections[0], sections[-1]
+    zh0 = s0[2] - (s0[2] - s0[3]) * elevator_hinge_frac
+    zh1 = s1[2] - (s1[2] - s1[3]) * elevator_hinge_frac
+    ex_piv = 0.5 * (s0[0] + s1[0])
+    ey_piv = 0.5 * (s0[1] + s1[1])
+    ez_piv = 0.5 * (zh0 + zh1)
+
+    if mirror_x:
+        left_name = f"{elevator_bone}_left" if elevator_bone == "elevator" else elevator_bone
+        right_name = f"{elevator_bone}_right" if elevator_bone == "elevator" else f"{elevator_bone}_right"
+        elev_left = model.add_bone(left_name, (ex_piv, ey_piv, ez_piv))
+        loft_airfoil_wing(
+            elev_left, elev_secs, atlas, mirror_x=False, airfoil_pts=10, top_region=region, bot_region=region, cap_tip=True
+        )
+        elev_right = model.add_bone(right_name, (-ex_piv, ey_piv, ez_piv))
+        elev_secs_r = [(-st[0], st[1], st[2], st[3], st[4], st[5], st[6]) for st in elev_secs]
+        loft_airfoil_wing(
+            elev_right, elev_secs_r, atlas, mirror_x=False, airfoil_pts=10, top_region=region, bot_region=region, cap_tip=True
+        )
+    else:
+        elev_mesh = model.add_bone(elevator_bone, (ex_piv, ey_piv, ez_piv))
+        loft_airfoil_wing(
+            elev_mesh, elev_secs, atlas, mirror_x=False, airfoil_pts=10, top_region=region, bot_region=region, cap_tip=True
+        )
 
 
 def build_ailerons(

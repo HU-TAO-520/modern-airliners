@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Quaternionf;
 
 public class ModernAirlinerEntityRenderer extends AircraftEntityRenderer<ModernAirlinerEntity> {
     private static final BBModelRenderer.VertexConsumerProvider TRANSLUCENT_PROVIDER =
@@ -72,15 +73,17 @@ public class ModernAirlinerEntityRenderer extends AircraftEntityRenderer<ModernA
                             }
                         })
 
-                // Control surfaces: rudder, elevator, and opposing ailerons
+                // Control surfaces: rotate strictly around each surface's swept & dihedral 3D hinge axis
                 .add("rudder", (entity, yaw, tickDelta, poseStack) ->
-                        poseStack.mulPose(Axis.YP.rotationDegrees(-entity.pressingInterpolatedX.getSmooth(tickDelta) * 22.0f)))
-                .add("elevator", (entity, yaw, tickDelta, poseStack) ->
-                        poseStack.mulPose(Axis.XP.rotationDegrees(entity.pressingInterpolatedZ.getSmooth(tickDelta) * 18.0f)))
+                        rotateAroundAxis(poseStack, spec.rudderHingeAxis(), -entity.pressingInterpolatedX.getSmooth(tickDelta) * 22.0f))
+                .add("elevator_left", (entity, yaw, tickDelta, poseStack) ->
+                        rotateAroundAxis(poseStack, spec.elevatorLeftHingeAxis(), -entity.pressingInterpolatedZ.getSmooth(tickDelta) * 18.0f))
+                .add("elevator_right", (entity, yaw, tickDelta, poseStack) ->
+                        rotateAroundAxis(poseStack, spec.elevatorRightHingeAxis(), -entity.pressingInterpolatedZ.getSmooth(tickDelta) * 18.0f))
                 .add("aileron_left", (entity, yaw, tickDelta, poseStack) ->
-                        poseStack.mulPose(Axis.XP.rotationDegrees(entity.pressingInterpolatedX.getSmooth(tickDelta) * 16.0f)))
+                        rotateAroundAxis(poseStack, spec.aileronLeftHingeAxis(), entity.pressingInterpolatedX.getSmooth(tickDelta) * 16.0f))
                 .add("aileron_right", (entity, yaw, tickDelta, poseStack) ->
-                        poseStack.mulPose(Axis.XP.rotationDegrees(-entity.pressingInterpolatedX.getSmooth(tickDelta) * 16.0f)))
+                        rotateAroundAxis(poseStack, spec.aileronRightHingeAxis(), -entity.pressingInterpolatedX.getSmooth(tickDelta) * 16.0f))
 
                 // Emissive aviation navigation lights (port red, starboard green, aft white)
                 .add("nav_lights", (bbModel, obj, buffers, entity, poseStack, light, tickDelta, partHandler) ->
@@ -143,6 +146,10 @@ public class ModernAirlinerEntityRenderer extends AircraftEntityRenderer<ModernA
     @Override
     protected ModelPartRenderHandler<ModernAirlinerEntity> getModel(AircraftEntity entity) {
         return this.model;
+    }
+
+    private static void rotateAroundAxis(PoseStack poseStack, float[] axis, float degrees) {
+        poseStack.mulPose(new Quaternionf().fromAxisAngleDeg(axis[0], axis[1], axis[2], degrees));
     }
 
     private static void renderTranslucent(BBObject obj, MultiBufferSource buffers, PoseStack poseStack, int light) {

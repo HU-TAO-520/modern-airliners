@@ -873,36 +873,44 @@ def _build_delta_wing_and_elevons(model: ModelBuilder, atlas: TextureAtlas) -> N
         region="WING_BOT",
     )
 
-    # Inner & Middle Elevons -> `elevator` bone (Concorde has NO horizontal tailplane!)
-    elev = model.add_bone("elevator", (0.0, 1.59, -7.36))
-    # Inner elevon pair (between fuselage and inner engine box)
-    loft_airfoil_wing(
-        elev,
-        [
-            (0.56, 1.62, -7.38, -7.92, 0.056, 0.0, 0.0),
-            (1.48, 1.61, -7.36, -7.86, 0.052, 0.0, 0.0),
-        ],
-        atlas,
-        mirror_x=True,
-        airfoil_pts=10,
-        top_region="WING_TOP",
-        bot_region="WING_BOT",
-        cap_tip=True,
+    # Inner & Middle Elevons -> `elevator_left` (+X) & `elevator_right` (-X) (Concorde has NO horizontal tailplane!)
+    elev_in_secs = [
+        (0.56, 1.62, -7.38, -7.92, 0.056, 0.0, 0.0),
+        (1.48, 1.61, -7.36, -7.86, 0.052, 0.0, 0.0),
+    ]
+    elev_mid_secs = [
+        (2.82, 1.60, -7.37, -7.92, 0.048, 0.0, 0.0),
+        (3.82, 1.57, -7.50, -8.04, 0.040, 0.0, 0.0),
+    ]
+    elev_piv = (
+        0.5 * (elev_in_secs[0][0] + elev_mid_secs[-1][0]),
+        0.5 * (elev_in_secs[0][1] + elev_mid_secs[-1][1]),
+        0.5 * (elev_in_secs[0][2] + elev_mid_secs[-1][2]),
     )
-    # Middle elevon pair (outboard of engine boxes)
-    loft_airfoil_wing(
-        elev,
-        [
-            (2.82, 1.60, -7.37, -7.92, 0.048, 0.0, 0.0),
-            (3.82, 1.57, -7.50, -8.04, 0.040, 0.0, 0.0),
-        ],
-        atlas,
-        mirror_x=True,
-        airfoil_pts=10,
-        top_region="WING_TOP",
-        bot_region="WING_BOT",
-        cap_tip=True,
-    )
+    elev_left = model.add_bone("elevator_left", elev_piv)
+    for secs in (elev_in_secs, elev_mid_secs):
+        loft_airfoil_wing(
+            elev_left,
+            secs,
+            atlas,
+            mirror_x=False,
+            airfoil_pts=10,
+            top_region="WING_TOP",
+            bot_region="WING_BOT",
+            cap_tip=True,
+        )
+    elev_right = model.add_bone("elevator_right", (-elev_piv[0], elev_piv[1], elev_piv[2]))
+    for secs in (elev_in_secs, elev_mid_secs):
+        loft_airfoil_wing(
+            elev_right,
+            [(-s[0], s[1], s[2], s[3], s[4], s[5], s[6]) for s in secs],
+            atlas,
+            mirror_x=False,
+            airfoil_pts=10,
+            top_region="WING_TOP",
+            bot_region="WING_BOT",
+            cap_tip=True,
+        )
 
     # Outer Elevons -> `aileron_left` (+X) & `aileron_right` (-X)
     left_piv = (4.38, 1.52, -7.62)

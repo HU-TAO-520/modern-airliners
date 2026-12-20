@@ -12,7 +12,9 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -20,6 +22,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 public class ModernAirlinerEntity extends AirplaneEntity {
     private static final double MAX_RENDER_DISTANCE = 512.0;
@@ -35,6 +41,7 @@ public class ModernAirlinerEntity extends AirplaneEntity {
     private boolean wasOnGround = true;
     private boolean reverserActive = false;
     private int reverserSoundCooldown = 0;
+    private final Map<Integer, Integer> ramCooldowns = new HashMap<>();
 
     public ModernAirlinerEntity(EntityType<? extends AircraftEntity> entityType, Level world, AirlinerSpec spec) {
         super(entityType, world, false);
@@ -77,6 +84,23 @@ public class ModernAirlinerEntity extends AirplaneEntity {
     @Override
     public boolean isWithinParticleRange() {
         return true;
+    }
+
+    @Override
+    public boolean canCollideWith(Entity other) {
+        // Animals and mobs must never block, halt, or crash-damage a heavy airliner.
+        if (other instanceof LivingEntity) {
+            return false;
+        }
+        return super.canCollideWith(other);
+    }
+
+    @Override
+    public void push(Entity entity) {
+        if (entity instanceof LivingEntity) {
+            return;
+        }
+        super.push(entity);
     }
 
     @Override
@@ -212,9 +236,80 @@ public class ModernAirlinerEntity extends AirplaneEntity {
 
         if (level().isClientSide()) {
             tickClientEffects(grounded, horizontalSpeed);
+        } else {
+            tickEntityRamming(vel);
         }
 
         wasOnGround = grounded;
+    }
+
+    private void tickEntityRamming(Vec3 vel) {
+        if (!ramCooldowns.isEmpty() && tickCount % 20 == 0) {
+            ramCooldowns.values().removeIf(untilTick -> untilTick <= tickCount);
+        }
+
+        double speed = vel.length();
+        if (speed < AirlinerSimulationMath.RAM_MIN_SPEED) {
+            return;
+        }
+
+        List<AABB> shapes = getShapes();
+        if (shapes.isEmpty()) {
+            return;
+        }
+
+        double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY, minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
+        for (AABB box : shapes) {
+            minX = Math.min(minX, box.minX);
+            minY = Math.min(minY, box.minY);
+            minZ = Math.min(minZ, box.minZ);
+            maxX = Math.max(maxX, box.maxX);
+            maxY = Math.max(maxY, box.maxY);
+            maxZ = Math.max(maxZ, box.maxZ);
+        }
+        AABB enclosing = new AABB(minX, minY, minZ, maxX, maxY, maxZ).inflate(0.35, 0.25, 0.35);
+
+        List<LivingEntity> candidates = level().getEntitiesOfClass(
+                LivingEntity.class,
+                enclosing,
+                target -> target.isAlive()
+                        && !target.isSpectator()
+                        && !hasPassenger(target)
+                        && !(target instanceof Player player && player.getAbilities().invulnerable)
+        );
+        if (candidates.isEmpty()) {
+            return;
+        }
+
+        float damage = AirlinerSimulationMath.computeRamDamage(speed);
+        for (LivingEntity target : candidates) {
+            if (ramCooldowns.getOrDefault(target.getId(), 0) > tickCount) {
+                continue;
+            }
+            AABB targetBox = target.getBoundingBox().inflate(0.25);
+            boolean hit = false;
+            for (AABB shape : shapes) {
+                if (shape.intersects(targetBox)) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                continue;
+            }
+
+            ramCooldowns.put(target.getId(), tickCount + 6);
+            double[] launch = AirlinerSimulationMath.computeRamLaunchVelocity(
+                    vel.x, vel.z, target.getX() - getX(), target.getZ() - getZ()
+            );
+            if (damage > 0.0f) {
+                target.hurt(damageSources().flyIntoWall(), damage);
+            }
+            // Apply launch after hurt() so vanilla hurt knockback does not overwrite the ram impulse.
+            target.setDeltaMovement(launch[0], launch[1], launch[2]);
+            target.hurtMarked = true;
+        }
     }
 
     private void tickClientEffects(boolean grounded, double horizontalSpeed) {

@@ -123,7 +123,15 @@ class AssetIntegrityTest {
             assertTrue(boneNames.contains("gear_left"), "Missing 'gear_left' bone in " + id);
             assertTrue(boneNames.contains("gear_right"), "Missing 'gear_right' bone in " + id);
             assertTrue(boneNames.contains("rudder"), "Missing 'rudder' bone in " + id);
-            assertTrue(boneNames.contains("elevator"), "Missing 'elevator' bone in " + id);
+            assertTrue(boneNames.contains("elevator_left"), "Missing 'elevator_left' bone in " + id);
+            assertTrue(boneNames.contains("elevator_right"), "Missing 'elevator_right' bone in " + id);
+            assertTrue(boneNames.contains("aileron_left"), "Missing 'aileron_left' bone in " + id);
+            assertTrue(boneNames.contains("aileron_right"), "Missing 'aileron_right' bone in " + id);
+            assertUnitAxis(spec.rudderHingeAxis(), id + " rudderHingeAxis");
+            assertUnitAxis(spec.elevatorLeftHingeAxis(), id + " elevatorLeftHingeAxis");
+            assertUnitAxis(spec.elevatorRightHingeAxis(), id + " elevatorRightHingeAxis");
+            assertUnitAxis(spec.aileronLeftHingeAxis(), id + " aileronLeftHingeAxis");
+            assertUnitAxis(spec.aileronRightHingeAxis(), id + " aileronRightHingeAxis");
             assertTrue(boneNames.contains("nav_lights"), "Missing 'nav_lights' bone in " + id);
             assertTrue(boneNames.contains("strobe_lights"), "Missing 'strobe_lights' bone in " + id);
             if (spec.hasDroopNose()) {
@@ -294,6 +302,12 @@ class AssetIntegrityTest {
                 }
             }
         }
+    }
+
+    private static void assertUnitAxis(float[] axis, String label) {
+        assertEquals(3, axis.length, label + " must have 3 components");
+        double len = Math.sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+        assertEquals(1.0, len, 1e-3, label + " must be a unit vector");
     }
 
     private static JsonObject readJson(Path path) throws IOException {

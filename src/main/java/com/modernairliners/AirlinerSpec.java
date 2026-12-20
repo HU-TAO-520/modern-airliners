@@ -25,7 +25,10 @@ public enum AirlinerSpec {
             new double[][]{
                     {1.25, 0.12, -0.6},
                     {-1.25, 0.12, -0.6}
-            }
+            },
+            new float[]{0.00000f, 0.87141f, -0.49056f},
+            new float[]{0.97608f, -0.03562f, -0.21445f},
+            new float[]{0.95144f, 0.09514f, -0.29275f}
     ),
     COMAC_C919(
             "comac_c919",
@@ -44,7 +47,10 @@ public enum AirlinerSpec {
             new double[][]{
                     {1.85, 0.12, -0.9},
                     {-1.85, 0.12, -0.9}
-            }
+            },
+            new float[]{0.00000f, 0.94584f, -0.32464f},
+            new float[]{0.94822f, 0.13231f, -0.28873f},
+            new float[]{0.96599f, 0.09561f, -0.24026f}
     ),
     AIRBUS_A350_900(
             "airbus_a350_900",
@@ -63,7 +69,10 @@ public enum AirlinerSpec {
             new double[][]{
                     {2.5, 0.12, -1.3},
                     {-2.5, 0.12, -1.3}
-            }
+            },
+            new float[]{0.00000f, 0.90165f, -0.43247f},
+            new float[]{0.94778f, 0.10223f, -0.30210f},
+            new float[]{0.93791f, 0.17394f, -0.30013f}
     ),
     BOEING_747_8(
             "boeing_747_8",
@@ -84,7 +93,10 @@ public enum AirlinerSpec {
             new double[][]{
                     {2.6, 0.12, -1.8},
                     {-2.6, 0.12, -1.8}
-            }
+            },
+            new float[]{0.00000f, 0.85596f, -0.51704f},
+            new float[]{0.92101f, 0.11370f, -0.37259f},
+            new float[]{0.90783f, 0.10970f, -0.40474f}
     ),
     CONCORDE(
             "concorde",
@@ -105,7 +117,10 @@ public enum AirlinerSpec {
             new double[][]{
                     {1.65, 0.12, -2.1},
                     {-1.65, 0.12, -2.1}
-            }
+            },
+            new float[]{0.00000f, 0.85026f, -0.52637f},
+            new float[]{0.99921f, -0.01533f, -0.03678f},
+            new float[]{0.91294f, -0.11211f, -0.39240f}
     );
 
     public enum SoundProfile {
@@ -134,6 +149,9 @@ public enum AirlinerSpec {
     private final SoundProfile soundProfile;
     private final double[][] engineExhaustOffsets;
     private final double[][] mainGearOffsets;
+    private final float[] rudderHingeAxis;
+    private final float[] elevatorLeftHingeAxis;
+    private final float[] aileronLeftHingeAxis;
 
     AirlinerSpec(
             String id,
@@ -154,7 +172,10 @@ public enum AirlinerSpec {
             double touchdownSmokeSpeed,
             SoundProfile soundProfile,
             double[][] engineExhaustOffsets,
-            double[][] mainGearOffsets
+            double[][] mainGearOffsets,
+            float[] rudderHingeAxis,
+            float[] elevatorLeftHingeAxis,
+            float[] aileronLeftHingeAxis
     ) {
         this.id = id;
         this.defaultLiveryColor = defaultLiveryColor;
@@ -182,6 +203,9 @@ public enum AirlinerSpec {
         this.soundProfile = soundProfile;
         this.engineExhaustOffsets = engineExhaustOffsets;
         this.mainGearOffsets = mainGearOffsets;
+        this.rudderHingeAxis = rudderHingeAxis;
+        this.elevatorLeftHingeAxis = elevatorLeftHingeAxis;
+        this.aileronLeftHingeAxis = aileronLeftHingeAxis;
     }
 
     public String id() {
@@ -266,6 +290,27 @@ public enum AirlinerSpec {
 
     public int engineCount() {
         return engineExhaustOffsets.length;
+    }
+
+    public float[] rudderHingeAxis() {
+        return rudderHingeAxis;
+    }
+
+    public float[] elevatorLeftHingeAxis() {
+        return elevatorLeftHingeAxis;
+    }
+
+    public float[] elevatorRightHingeAxis() {
+        // Mirror across X=0 while keeping +X direction so +deg deflects trailing edge UP on both sides
+        return new float[]{elevatorLeftHingeAxis[0], -elevatorLeftHingeAxis[1], -elevatorLeftHingeAxis[2]};
+    }
+
+    public float[] aileronLeftHingeAxis() {
+        return aileronLeftHingeAxis;
+    }
+
+    public float[] aileronRightHingeAxis() {
+        return new float[]{aileronLeftHingeAxis[0], -aileronLeftHingeAxis[1], -aileronLeftHingeAxis[2]};
     }
 
     /**

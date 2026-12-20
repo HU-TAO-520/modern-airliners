@@ -9,6 +9,9 @@ public final class AirlinerSimulationMath {
     private static final float REVERSER_STEP_PER_TICK = 0.12f;
     private static final float AFTERBURNER_STEP_PER_TICK = 0.10f;
 
+    public static final double RAM_MIN_SPEED = 0.18;
+    public static final double RAM_DAMAGE_MIN_SPEED = 0.35;
+
     private AirlinerSimulationMath() {
     }
 
@@ -132,5 +135,52 @@ public final class AirlinerSimulationMath {
         double z3 = -x2 * sy + z2 * cy;
 
         return new double[]{x3, y3, z3};
+    }
+
+    /**
+     * Computes kinetic impact damage dealt to a mob struck by a moving airliner.
+     * Low taxi speed gently shoves entities out of the way without damaging them.
+     */
+    public static float computeRamDamage(double speed) {
+        if (speed < RAM_DAMAGE_MIN_SPEED) {
+            return 0.0f;
+        }
+        return (float) Math.clamp((speed - 0.25) * 14.0, 2.0, 40.0);
+    }
+
+    /**
+     * Computes launch velocity (vx, vy, vz) to knock a struck entity forward and outward
+     * away from the aircraft centerline so it clears the fuselage and wings cleanly.
+     */
+    public static double[] computeRamLaunchVelocity(double aircraftVx, double aircraftVz, double relX, double relZ) {
+        double horizSpeed = Math.hypot(aircraftVx, aircraftVz);
+        double fx;
+        double fz;
+        if (horizSpeed > 1e-4) {
+            fx = aircraftVx / horizSpeed;
+            fz = aircraftVz / horizSpeed;
+        } else {
+            double relDist = Math.hypot(relX, relZ);
+            fx = relDist > 1e-4 ? relX / relDist : 1.0;
+            fz = relDist > 1e-4 ? relZ / relDist : 0.0;
+        }
+
+        // Perpendicular lateral axis (right-hand side of travel) to deflect mobs outward from the nose
+        double rightX = -fz;
+        double rightZ = fx;
+        double side = relX * rightX + relZ * rightZ;
+        double sideSign = side >= 0.0 ? 1.0 : -1.0;
+
+        double dirX = fx * 0.85 + rightX * sideSign * 0.52;
+        double dirZ = fz * 0.85 + rightZ * sideSign * 0.52;
+        double dirLen = Math.hypot(dirX, dirZ);
+        if (dirLen > 1e-4) {
+            dirX /= dirLen;
+            dirZ /= dirLen;
+        }
+
+        double launchHoriz = Math.clamp(horizSpeed * 1.45, 0.55, 3.2);
+        double launchY = Math.clamp(0.35 + horizSpeed * 0.45, 0.35, 1.35);
+        return new double[]{dirX * launchHoriz, launchY, dirZ * launchHoriz};
     }
 }

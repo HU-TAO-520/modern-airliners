@@ -65,7 +65,7 @@ def validate() -> None:
         xs, ys, zs = [], [], []
         bones: set[str] = set()
         collect_bone_names(bb.get("outliner", []), bones)
-        for req in ("fuselage", "glass", "cockpit_glow", "gear_nose", "gear_left", "gear_right", "rudder", "elevator", "nav_lights", "strobe_lights"):
+        for req in ("fuselage", "glass", "cockpit_glow", "gear_nose", "gear_left", "gear_right", "rudder", "elevator_left", "elevator_right", "aileron_left", "aileron_right", "nav_lights", "strobe_lights"):
             if req not in bones:
                 errors.append(f"{aid}: missing bone '{req}'")
         if aid == "concorde":
