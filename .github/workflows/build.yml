@@ -1,0 +1,70 @@
+name: Build JAR
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - '*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Download Immersive Aircraft compile dependency
+        shell: bash
+        run: |
+          mkdir -p .ci-deps/mods
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import urllib.parse
+          import urllib.request
+
+          url = "https://api.modrinth.com/v2/project/immersive-aircraft/version?" + urllib.parse.urlencode({
+              "loaders": json.dumps(["fabric"]),
+              "game_versions": json.dumps(["1.21.1"]),
+          })
+          req = urllib.request.Request(url, headers={"User-Agent": "modern-airliners-ci"})
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              versions = json.loads(resp.read().decode("utf-8"))
+          target = next((v for v in versions if v.get("version_number") == "1.7.0+1.21.1"), versions[0])
+          file_info = next((f for f in target["files"] if f.get("primary")), target["files"][0])
+          dest = pathlib.Path(".ci-deps/mods") / file_info["filename"]
+          print(f"Downloading {file_info['filename']} ({target['version_number']})...")
+          dl_req = urllib.request.Request(file_info["url"], headers={"User-Agent": "modern-airliners-ci"})
+          with urllib.request.urlopen(dl_req, timeout=120) as resp:
+              dest.write_bytes(resp.read())
+          print(f"Saved {dest} ({dest.stat().st_size} bytes)")
+          PY
+
+      - name: Validate assets
+        run: python3 tools/validate_assets.py
+
+      - name: Test and build JAR
+        run: ./gradlew test build -PmcModsDir=.ci-deps/mods --no-daemon
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: modern-airliners-jars
+          path: |
+            build/libs/*.jar
+          if-no-files-found: error
