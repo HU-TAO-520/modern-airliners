@@ -1,0 +1,92 @@
+name: Build JAR (Forgejo)
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - '*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: docker
+    container:
+      image: eclipse-temurin:21-jdk
+    steps:
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          if ! command -v git >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+            apt-get update
+            apt-get install -y --no-install-recommends git python3 ca-certificates
+            rm -rf /var/lib/apt/lists/*
+          fi
+
+      - name: Checkout repository
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory '*'
+          AUTH_B64="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          SERVER_URL="${GITHUB_SERVER_URL%/}"
+          REPO_URL="${SERVER_URL}/${GITHUB_REPOSITORY}.git"
+
+          git init -q
+          if git remote get-url origin >/dev/null 2>&1; then
+            git remote set-url origin "$REPO_URL"
+          else
+            git remote add origin "$REPO_URL"
+          fi
+
+          git -c "http.extraHeader=Authorization: Basic ${AUTH_B64}" \
+            fetch --depth=1 --force origin "${GITHUB_REF}"
+          git checkout --force "${GITHUB_SHA}"
+          git clean -fdx
+
+      - name: Download Immersive Aircraft compile dependency
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-deps/mods
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import urllib.parse
+          import urllib.request
+
+          url = "https://api.modrinth.com/v2/project/immersive-aircraft/version?" + urllib.parse.urlencode({
+              "loaders": json.dumps(["fabric"]),
+              "game_versions": json.dumps(["1.21.1"]),
+          })
+          req = urllib.request.Request(url, headers={"User-Agent": "modern-airliners-ci"})
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              versions = json.loads(resp.read().decode("utf-8"))
+          target = next((v for v in versions if v.get("version_number") == "1.7.0+1.21.1"), versions[0])
+          file_info = next((f for f in target["files"] if f.get("primary")), target["files"][0])
+          dest = pathlib.Path(".ci-deps/mods") / file_info["filename"]
+          print(f"Downloading {file_info['filename']} ({target['version_number']})...")
+          dl_req = urllib.request.Request(file_info["url"], headers={"User-Agent": "modern-airliners-ci"})
+          with urllib.request.urlopen(dl_req, timeout=120) as resp:
+              dest.write_bytes(resp.read())
+          print(f"Saved {dest} ({dest.stat().st_size} bytes)")
+          PY
+
+      - name: Validate assets
+        run: python3 tools/validate_assets.py
+
+      - name: Test and build JAR
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew test build -PmcModsDir=.ci-deps/mods --no-daemon
+          ls -lh build/libs/*.jar
+          sha256sum build/libs/*.jar
